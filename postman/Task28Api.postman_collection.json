@@ -1,0 +1,490 @@
+{
+  "info": {
+    "_postman_id": "a3f1e7c2-4b6d-4e9a-9c3f-8d2b6a1e5f70",
+    "name": "Task28Api",
+    "description": "End-to-end journey for the Task28Api Products API: register, login, paged/filtered/sorted product listing, full CRUD, edge cases, and the v2 breaking response shape.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('testEmail')) {",
+                  "    const unique = Date.now();",
+                  "    pm.environment.set('testEmail', `task28user_${unique}@example.com`);",
+                  "    pm.environment.set('testUserName', `task28user_${unique}`);",
+                  "    pm.environment.set('testPassword', 'P@ssw0rd1');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response contains a token', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.token).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{testEmail}}\",\n  \"userName\": \"{{testUserName}}\",\n  \"password\": \"{{testPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "auth", "register" ]
+            }
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.environment.set(\"accessToken\", pm.response.json().token);",
+                  "",
+                  "pm.test('accessToken was captured', function () {",
+                  "    pm.expect(pm.environment.get('accessToken')).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "auth", "login" ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Products v1",
+      "item": [
+        {
+          "name": "Get Products (paged, filtered, sorted)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response has paging metadata and items', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json).to.have.property('items').that.is.an('array');",
+                  "    pm.expect(json).to.have.property('page', 1);",
+                  "    pm.expect(json).to.have.property('pageSize', 5);",
+                  "    pm.expect(json.items.length).to.be.at.most(5);",
+                  "});",
+                  "",
+                  "pm.test('Items are sorted by price ascending', function () {",
+                  "    const items = pm.response.json().items;",
+                  "    for (let i = 1; i < items.length; i++) {",
+                  "        pm.expect(items[i].price).to.be.at.least(items[i - 1].price);",
+                  "    }",
+                  "});",
+                  "",
+                  "pm.test('Cache-Control header is present', function () {",
+                  "    pm.response.to.have.header('Cache-Control');",
+                  "    pm.expect(pm.response.headers.get('Cache-Control')).to.include('max-age=60');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/products?page=1&pageSize=5&category=Electronics&sortBy=price&sortDirection=asc",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "products" ],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "5" },
+                { "key": "category", "value": "Electronics" },
+                { "key": "sortBy", "value": "price" },
+                { "key": "sortDirection", "value": "asc" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Products - PageSize Clamped to Max",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('pageSize is clamped to 50', function () {",
+                  "    pm.expect(pm.response.json().pageSize).to.eql(50);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/products?pageSize=200",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "products" ],
+              "query": [
+                { "key": "pageSize", "value": "200" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Product By Id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response has expected product id', function () {",
+                  "    pm.expect(pm.response.json().id).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/products/1",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "products", "1" ]
+            }
+          }
+        },
+        {
+          "name": "Create Product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Location header points to the created resource', function () {",
+                  "    pm.response.to.have.header('Location');",
+                  "});",
+                  "",
+                  "const json = pm.response.json();",
+                  "pm.environment.set('productId', json.id);",
+                  "",
+                  "pm.test('Response contains the created product', function () {",
+                  "    pm.expect(json.name).to.eql('Postman Test Product');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                { "key": "token", "value": "{{accessToken}}", "type": "string" }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Test Product\",\n  \"category\": \"Testing\",\n  \"price\": 24.99\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/products",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "products" ]
+            }
+          }
+        },
+        {
+          "name": "Update Product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Product was updated', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.name).to.eql('Postman Test Product (Updated)');",
+                  "    pm.expect(json.price).to.eql(29.99);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                { "key": "token", "value": "{{accessToken}}", "type": "string" }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Test Product (Updated)\",\n  \"category\": \"Testing\",\n  \"price\": 29.99\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/products/{{productId}}",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "products", "{{productId}}" ]
+            }
+          }
+        },
+        {
+          "name": "Delete Product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                { "key": "token", "value": "{{accessToken}}", "type": "string" }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/products/{{productId}}",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "products", "{{productId}}" ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Edge Cases",
+      "item": [
+        {
+          "name": "Get Product By Id - Invalid Id (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 404', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/products/999999",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "products", "999999" ]
+            }
+          }
+        },
+        {
+          "name": "Create Product - Invalid Body (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                { "key": "token", "value": "{{accessToken}}", "type": "string" }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"\",\n  \"category\": \"\",\n  \"price\": -5\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/products",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "products" ]
+            }
+          }
+        },
+        {
+          "name": "Create Product - Without Token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"No Auth Product\",\n  \"category\": \"Testing\",\n  \"price\": 9.99\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/products",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v1", "products" ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Products v2",
+      "item": [
+        {
+          "name": "Get Products v2 (new response shape)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('v2 shape uses meta/data envelope, not the flat v1 shape', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json).to.have.property('meta');",
+                  "    pm.expect(json).to.have.property('data').that.is.an('array');",
+                  "    pm.expect(json.meta).to.have.property('page');",
+                  "    pm.expect(json.meta).to.have.property('pageSize');",
+                  "    pm.expect(json.meta).to.have.property('totalCount');",
+                  "    pm.expect(json.meta).to.have.property('totalPages');",
+                  "    pm.expect(json).to.not.have.property('items');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v2/products?page=1&pageSize=5",
+              "host": [ "{{baseUrl}}" ],
+              "path": [ "api", "v2", "products" ],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "5" }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "https://localhost:7050" },
+    { "key": "accessToken", "value": "" },
+    { "key": "productId", "value": "" }
+  ]
+}
